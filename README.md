@@ -1,13 +1,10 @@
-# Express Demo – Idempotent Debit API
+# Express Demo v2 – Debit, Credit, Balance with Retry
 
-這是一個用 **Express.js** 寫的練習專案，展示了以下重點：
-- **冪等性 (Idempotency)**：相同的 transactionId 重複呼叫不會重複扣款
-- **Middleware**：包含簡單的 logging 與 JWT 驗證
-- **API 範例**：模擬 debit API
-
-## 環境需求
-- Node.js 16+
-- npm 8+
+這是進階版的 Express.js 練習專案，包含：
+- Debit API（扣款，冪等處理 + Retry 模擬）
+- Credit API（派彩，加錢，冪等處理）
+- Balance API（查詢當前餘額）
+- Middleware（logging + JWT auth）
 
 ## 安裝與啟動
 ```bash
@@ -18,51 +15,36 @@ npm start
 Server 會在 http://localhost:3000 運行
 
 ## 產生 JWT Token
-使用 secret = `mysecret`，執行以下命令：
 ```bash
 node -e "console.log(require('jsonwebtoken').sign({user: 'jimmy'}, 'mysecret'))"
 ```
 
 ## 測試 API
-呼叫 `/debit` API：
+
+### Debit
 ```bash
-curl -X POST http://localhost:3000/debit \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer <你的JWT>" \
-  -d '{"transactionId":"tx123","amount":100}'
+curl -X POST http://localhost:3000/debit \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <你的JWT>" \\
+  -d '{"transactionId":"tx1","amount":100}'
 ```
 
-### 預期結果
-- **第一次呼叫** → 回傳 `Processed`
-```json
-{
-  "message": "Processed",
-  "result": {
-    "balance": 900,
-    "status": "SUCCESS"
-  }
-}
+### Credit
+```bash
+curl -X POST http://localhost:3000/credit \\
+  -H "Content-Type: application/json" \\
+  -H "Authorization: Bearer <你的JWT>" \\
+  -d '{"transactionId":"tx2","amount":50}'
 ```
 
-- **第二次呼叫 (相同 transactionId)** → 回傳 `Already processed`
-```json
-{
-  "message": "Already processed",
-  "result": {
-    "balance": 900,
-    "status": "SUCCESS"
-  }
-}
+### Balance
+```bash
+curl -X GET http://localhost:3000/balance \\
+  -H "Authorization: Bearer <你的JWT>"
 ```
 
 ---
 
-## 專案結構
-```
-express-demo/
-├── package.json
-├── server.js
-├── middlewares/
-│   ├── logger.js   # logging middleware
-│   └── auth.js     # JWT 驗證 middleware
-```
+## Retry 模擬
+- `/debit` 或 `/credit` 會隨機 50% 失敗，觸發 retry with backoff。
+- Console log 會印出： `Retrying... attempt 1`。

@@ -1,0 +1,13 @@
+### 📌 `.gitignore`
+```gitignore
+# Node.js
+node_modules/
+npm-debug.log
+yarn-error.log
+
+# Mac / Linux
+.DS_Store
+
+# Logs
+logs
+*.log

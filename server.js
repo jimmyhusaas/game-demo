@@ -2,26 +2,22 @@ const express = require("express");
 const bodyParser = require("body-parser");
 const logger = require("./middlewares/logger");
 const auth = require("./middlewares/auth");
+const { withRetry, callExternalAPI } = require("./services/externalApi");
 
 const app = express();
 app.use(bodyParser.json());
 app.use(logger);
 
-// 模擬交易紀錄 (冪等檢查用)
 const transactions = new Map();
+let balance = 1000; // 模擬玩家錢包餘額
 
-/**
- * Debit API
- * Body: { transactionId, amount }
- */
-app.post("/debit", auth, (req, res) => {
+// Debit API
+app.post("/debit", auth, async (req, res) => {
   const { transactionId, amount } = req.body;
-
   if (!transactionId || !amount) {
     return res.status(400).json({ error: "transactionId and amount required" });
   }
 
-  // 冪等性檢查
   if (transactions.has(transactionId)) {
     return res.json({
       message: "Already processed",
@@ -29,13 +25,48 @@ app.post("/debit", auth, (req, res) => {
     });
   }
 
-  // 假裝扣款成功
-  const result = { balance: 1000 - amount, status: "SUCCESS" };
+  try {
+    // 模擬呼叫外部 API，帶有 retry
+    await withRetry(callExternalAPI, { type: "debit", amount });
 
-  // 存入 Map
-  transactions.set(transactionId, result);
+    balance -= amount;
+    const result = { balance, status: "DEBIT_SUCCESS" };
+    transactions.set(transactionId, result);
+    return res.json({ message: "Processed", result });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
 
-  return res.json({ message: "Processed", result });
+// Credit API
+app.post("/credit", auth, async (req, res) => {
+  const { transactionId, amount } = req.body;
+  if (!transactionId || !amount) {
+    return res.status(400).json({ error: "transactionId and amount required" });
+  }
+
+  if (transactions.has(transactionId)) {
+    return res.json({
+      message: "Already processed",
+      result: transactions.get(transactionId),
+    });
+  }
+
+  try {
+    await withRetry(callExternalAPI, { type: "credit", amount });
+
+    balance += amount;
+    const result = { balance, status: "CREDIT_SUCCESS" };
+    transactions.set(transactionId, result);
+    return res.json({ message: "Processed", result });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Balance API
+app.get("/balance", auth, (req, res) => {
+  res.json({ balance });
 });
 
 const PORT = 3000;
